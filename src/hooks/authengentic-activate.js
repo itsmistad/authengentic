@@ -152,7 +152,14 @@ function resolvePluginRoot(env) {
 function main() {
   const pluginRoot = resolvePluginRoot(process.env);
   const rules = readFirstFile(ruleCandidates(pluginRoot, __dirname));
-  process.stdout.write(buildContext(rules, readLearnedBlock(process.env), readDigest(process.env)));
+  const context = buildContext(rules, readLearnedBlock(process.env), readDigest(process.env));
+  if (process.argv.includes('--codex')) {
+    process.stdout.write(JSON.stringify({
+      hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: context },
+    }));
+  } else {
+    process.stdout.write(context);
+  }
 }
 
 if (require.main === module) {

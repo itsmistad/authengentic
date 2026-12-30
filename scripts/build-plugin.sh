@@ -45,7 +45,9 @@ for f in \
   skills/authengentic/SKILL.md \
   skills/authengentic-learn/SKILL.md \
   output-styles/authengentic.md \
-  hooks/hooks.json; do
+  hooks/hooks.json \
+  hooks/codex.json \
+  scripts/install-opencode.sh; do
   if [ ! -f "$f" ]; then
     echo "missing required file: $f" >&2
     exit 1

@@ -14,7 +14,7 @@
     "style"
   ],
   "skills": "./skills/",
-  "hooks": "./hooks/hooks.json",
+  "hooks": "./hooks/codex.json",
   "interface": {
     "displayName": "Authengentic",
     "shortDescription": "Write clear, human-sounding technical prose.",

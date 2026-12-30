@@ -15,7 +15,7 @@ description: |
   for docs that translate well. The same rules govern the reply: answer
   first, five sentences or fewer, prose only.
 license: MIT
-compatibility: Runs in any Agent Skills client (Claude Code, Cursor, Codex, Gemini CLI, OpenCode) and as an uploaded skill in the Claude apps. The bundled linter under scripts/ needs python3.
+compatibility: Runs in any Agent Skills client (Claude Code, Cursor, Codex, Gemini CLI, OpenCode) and as an uploaded skill in ChatGPT or the Claude apps. The bundled linter under scripts/ needs python3.
 metadata:
   version: "1.3.0"
   standard: ASD-STE100 Issue 9 (2025-01-15)
@@ -462,8 +462,13 @@ The reply is Plain mode, in every mode: 25 words per sentence, simple tenses, ac
 ## Run the bundled linter
 
 Packaged skill builds ship the deterministic linter at `scripts/authengentic_lint.py`.
-Some hosts, such as the Claude apps, run no post-write hook. On those hosts this
-step is the only mechanical check.
+In a repository plugin checkout, the canonical copy is at `evals/authengentic_lint.py`
+in the plugin root. Resolve scripts relative to this skill's actual location, not
+the user's project directory. Use the canonical copy if the packaged script is
+absent (from the skill folder, `../../evals/authengentic_lint.py`). Some hosts, such as ChatGPT, the Claude apps, and OpenCode with the
+standalone skill, run no post-write hook. On those hosts this step is the only
+mechanical check. If the host cannot run Python 3, do the manual self-check and
+tell the user that the mechanical check did not run.
 
 Run it in one pass, not section by section. The linter reads a whole document
 correctly, headings included. Aim for one lint call on a clean draft. A draft
@@ -473,7 +478,7 @@ that needs a fix pass takes two.
 2. Pick one `--type` for the whole document. Use `--type procedural` only for a
    document that is steps end to end. For anything else, and for a document that
    mixes step sections and explanation sections, use `--type descriptive`.
-3. Run the linter once. For a file:
+3. Run the linter once, substituting the resolved linter path below. For a file:
    `python3 scripts/authengentic_lint.py --type descriptive <file>`. For loose
    text: `printf '%s' "<text>" | python3 scripts/authengentic_lint.py --type descriptive -`.
 4. Read the JSON report. Every count except the three in step 5 is

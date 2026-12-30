@@ -1,5 +1,5 @@
 {
-  "description": "Load the authengentic writing rules at session start, then keep written prose compliant. Shared by every host: the command path resolves through whichever plugin-root variable the host sets (CLAUDE_PLUGIN_ROOT or PLUGIN_ROOT), and each script also locates itself from its own file path as a fallback.",
+  "description": "Load the authengentic writing rules at session start, then keep written prose compliant. Claude Code hook definitions. Codex uses hooks/codex.json with the same underlying rule and linter scripts.",
   "hooks": {
     "SessionStart": [
       {

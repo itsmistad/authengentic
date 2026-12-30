@@ -18,14 +18,14 @@ SLOP = (
 CLEAN = "The service retries a failed upload automatically.\n"
 
 
-def run_hook(event, state_dir=None):
+def run_hook(event, state_dir=None, codex=False):
     env = dict(os.environ)
     if state_dir:
         env["AUTHENGENTIC_STATE_DIR"] = str(state_dir)
         # Keep learning writes inside the test's temp tree.
         env["AUTHENGENTIC_CONFIG_DIR"] = str(state_dir)
     proc = subprocess.run(
-        [sys.executable, str(HOOK)],
+        [sys.executable, str(HOOK)] + (["--codex"] if codex else []),
         input=json.dumps(event),
         capture_output=True,
         text=True,
@@ -102,6 +102,68 @@ class PostToolUseLocalTests(unittest.TestCase):
         body = "It's done. The build didn't fail this time, and we're glad.\n"
         proc = post(self.state, "Write", {"file_path": write_md(body), "content": body})
         self.assertEqual(proc.returncode, 0, proc.stderr)
+
+
+class CodexHookTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = pathlib.Path(self.temp.name)
+        self.state = self.root / "state"
+
+    def event(self, name, turn="t1", **extra):
+        return run_hook({
+            "hook_event_name": name,
+            "session_id": "codex-session",
+            "turn_id": turn,
+            "cwd": str(self.root),
+            **extra,
+        }, self.state, codex=True)
+
+    def patch(self, command, turn="t1"):
+        return self.event("PostToolUse", turn, tool_name="apply_patch",
+                          tool_input={"command": command})
+
+    def test_patch_flags_prose_and_ignores_code_and_deleted_files(self):
+        (self.root / "draft with spaces.md").write_text(SLOP)
+        (self.root / "code.py").write_text(SLOP)
+        proc = self.patch(
+            "*** Begin Patch\n*** Add File: draft with spaces.md\n"
+            "+draft\n*** Add File: code.py\n+code\n"
+            "*** Delete File: missing.md\n*** End Patch"
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        message = json.loads(proc.stdout)["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("draft with spaces.md", message)
+        self.assertNotIn("code.py", message)
+        self.assertNotIn("missing.md", message)
+        first = json.loads(self.event("Stop").stdout)
+        self.assertEqual(first["decision"], "block")
+        second = json.loads(self.event("Stop").stdout)
+        self.assertNotIn("decision", second)
+        self.assertIn("file check done", second["systemMessage"])
+
+    def test_clean_stop_returns_valid_json_and_new_turn_can_block(self):
+        self.assertEqual(json.loads(self.event("Stop").stdout), {})
+        file = self.root / "draft.md"
+        file.write_text(SLOP)
+        command = "*** Begin Patch\n*** Update File: draft.md\n*** End Patch"
+        self.patch(command)
+        self.event("Stop")
+        self.event("Stop")
+        self.patch(command, "t2")
+        self.assertEqual(json.loads(self.event("Stop", "t2").stdout)["decision"], "block")
+
+    def test_moved_file_is_checked_and_rewrite_clears_stop(self):
+        file = self.root / "moved.md"
+        file.write_text(SLOP)
+        proc = self.patch("*** Begin Patch\n*** Update File: old.md\n"
+                          "*** Move to: moved.md\n*** End Patch")
+        self.assertIn("moved.md", proc.stdout)
+        self.assertEqual(json.loads(self.event("Stop").stdout)["decision"], "block")
+        file.write_text(CLEAN)
+        self.patch("*** Begin Patch\n*** Update File: moved.md\n*** End Patch")
+        self.assertEqual(json.loads(self.event("Stop").stdout), {})
 
 
 class DocAppTests(unittest.TestCase):

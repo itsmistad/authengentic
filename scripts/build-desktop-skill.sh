@@ -3,14 +3,14 @@
 # build-desktop-skill.sh
 #
 # Stage the authengentic skill as a self-contained folder and zip it for upload
-# to the Claude apps (Chat and Cowork tabs), claude.ai, or any Agent Skills
-# client that takes a zip.
+# to Claude, ChatGPT, OpenCode, or any Agent Skills client that takes a zip.
 #
 # The canonical linter stays at evals/authengentic_lint.py. This script copies
 # it and slop.tsv into the staged skill under scripts/, so the sandbox that runs
 # the skill has the linter without a second copy living in git.
 #
-# Output: dist/authengentic-skill.zip, with the skill folder at the zip root.
+# Output: dist/authengentic[-chatgpt|-opencode]-skill.zip, with authengentic/
+# at the zip root.
 
 set -euo pipefail
 
@@ -19,7 +19,12 @@ SRC_SKILL="$ROOT/skills/authengentic"
 LINTER="$ROOT/evals/authengentic_lint.py"
 SLOP="$ROOT/evals/slop.tsv"
 STAGE="$ROOT/dist/skill-stage"
-OUT="$ROOT/dist/authengentic-skill.zip"
+case "${1:-}" in
+  "") OUT="$ROOT/dist/authengentic-skill.zip" ;;
+  --chatgpt) OUT="$ROOT/dist/authengentic-chatgpt-skill.zip" ;;
+  --opencode) OUT="$ROOT/dist/authengentic-opencode-skill.zip" ;;
+  *) echo "Usage: $0 [--chatgpt|--opencode]" >&2; exit 2 ;;
+esac
 
 DESC_LIMIT=1024
 
@@ -53,12 +58,16 @@ PY
 echo "==> Staging the skill"
 rm -rf "$STAGE"
 mkdir -p "$STAGE/authengentic"
-# rsync keeps the references/ tree and drops any local build artifacts.
-rsync -a --delete \
-  --exclude '.DS_Store' \
-  --exclude '__pycache__' \
-  --exclude 'scripts/' \
-  "$SRC_SKILL/" "$STAGE/authengentic/"
+# Copy only the skill source and references, without a platform-specific
+# rsync dependency or a stale generated scripts directory.
+python3 - "$SRC_SKILL" "$STAGE/authengentic" <<'COPY'
+import shutil, sys
+shutil.copytree(sys.argv[1], sys.argv[2], dirs_exist_ok=True,
+                ignore=shutil.ignore_patterns('.DS_Store', '__pycache__', 'scripts'))
+COPY
+# Preserve attribution and provide the always-on register as a local reference.
+cp "$ROOT/LICENSE" "$ROOT/SOURCES.md" "$STAGE/authengentic/"
+cp "$ROOT/rules/core.md" "$STAGE/authengentic/references/core.md"
 
 echo "==> Bundling the linter under scripts/"
 mkdir -p "$STAGE/authengentic/scripts"
@@ -83,5 +92,9 @@ rm -f "$OUT"
 
 echo "==> Done"
 echo "    $OUT"
-echo "    Upload it in the Claude apps: Customize -> Skills -> + -> upload the zip."
-echo "    Code execution must be on: Settings -> Capabilities -> Code execution and file creation."
+case "${1:-}" in
+  --chatgpt) echo "    ChatGPT: Plugins -> Skills -> Add -> Upload from your computer." ;;
+  --opencode) echo "    Extract authengentic/ into your OpenCode skills directory." ;;
+  *) echo "    Claude: Customize -> Skills -> + -> upload the zip." ;;
+esac
+echo "    Python 3 execution is needed for the bundled mechanical check."

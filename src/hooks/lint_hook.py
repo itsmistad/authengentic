@@ -280,8 +280,31 @@ def _notion_targets(tool_name, tool_input):
     return [(f"notion:{page_id or 'new'}", text, True)]
 
 
-def extract_targets(tool_name, tool_input):
+def _patch_targets(tool_input, cwd):
+    """Codex reports the original apply_patch command, not file_path/content.
+    Read the resulting files, including move destinations, rather than diff text.
+    Ignore deleted files and headers embedded in added or removed lines."""
+    patch = tool_input.get("command", "")
+    if not isinstance(patch, str):
+        return []
+    paths = re.findall(r"^\*\*\* (?:Add File|Update File|Move to): (.+)$",
+                       patch, re.M)
+    targets = []
+    for name in dict.fromkeys(paths):
+        path = pathlib.Path(cwd or os.getcwd()) / name.rstrip("\r")
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeError):
+            continue
+        if _looks_like_prose(str(path), text) and not _is_ignored(str(path), text):
+            targets.append((str(path), text, False))
+    return targets
+
+
+def extract_targets(tool_name, tool_input, cwd=None):
     tool_input = tool_input or {}
+    if tool_name == "apply_patch":
+        return _patch_targets(tool_input, cwd)
     if tool_name in ("Write",):
         path = tool_input.get("file_path", "")
         text = tool_input.get("content", "")
@@ -352,15 +375,23 @@ def _display(key):
     return pathlib.Path(key).name
 
 
-def post_tool_use(event):
+def _event_session(event):
+    # Codex provides a turn ID. A previous turn's one-pass state must not
+    # prevent checks in a new turn. Claude retains its existing session scope.
+    session = event.get("session_id") or "default"
+    turn = event.get("turn_id")
+    return f"{session}:{turn}" if turn else session
+
+
+def post_tool_use(event, codex=False):
     tool_name = event.get("tool_name", "")
-    targets = extract_targets(tool_name, event.get("tool_input"))
+    targets = extract_targets(tool_name, event.get("tool_input"), event.get("cwd"))
     if not targets:
         return 0
     lint = load_linter()
     if lint is None:
         return 0
-    session = event.get("session_id")
+    session = _event_session(event)
     state = _load_state(session)
 
     flagged = []
@@ -381,12 +412,18 @@ def post_tool_use(event):
     if not flagged:
         return 0
     detail = "; ".join(f"{_display(k)} +{x} ({s})" for k, x, s in flagged)
-    sys.stderr.write(
+    message = (
         f"authengentic: this write adds violations over the baseline ({detail}). "
-        f"Refactor the passage you changed before you deliver.\n"
+        "Refactor the passage you changed before you deliver."
     )
+    if codex:
+        print(json.dumps({"hookSpecificOutput": {
+            "hookEventName": "PostToolUse", "additionalContext": message,
+        }}))
+    else:
+        sys.stderr.write(message + "\n")
     _learn_from(lint, session, "post_tool_use", [_current_text(state, k) for k, _, _ in flagged])
-    return 2
+    return 0 if codex else 2
 
 
 """Reply-register check. The Stop hook cannot edit or hide a message that
@@ -526,7 +563,7 @@ def _learn_from(lint, session, source, texts):
         learn.record(source, lint, body, session, extras)
 
 
-def _emit(notes, block_reason):
+def _emit(notes, block_reason, codex=False):
     payload = {}
     if notes:
         payload["systemMessage"] = " ".join(notes)
@@ -538,12 +575,14 @@ def _emit(notes, block_reason):
         # still reaches the model, and a systemMessage still shows.
         payload["suppressOutput"] = True
         print(json.dumps(payload))
+    elif codex:
+        print("{}")
 
 
-def stop(event):
+def stop(event, codex=False):
     _prune_stale()
     lint = load_linter()
-    session = event.get("session_id")
+    session = _event_session(event)
     state = _load_state(session)
 
     notes, block_parts = [], []
@@ -595,7 +634,7 @@ def stop(event):
     else:
         _save_state(session, state)
 
-    _emit(notes, "\n\n".join(block_parts) if block_parts else None)
+    _emit(notes, "\n\n".join(block_parts) if block_parts else None, codex)
     return 0
 
 
@@ -605,10 +644,11 @@ def main():
     except Exception:  # noqa: BLE001
         return 0
     name = event.get("hook_event_name", "")
+    codex = "--codex" in sys.argv
     if name == "PostToolUse":
-        return post_tool_use(event)
+        return post_tool_use(event, codex)
     if name == "Stop":
-        return stop(event)
+        return stop(event, codex)
     return 0
 
 
