@@ -1,22 +1,38 @@
 # ChatGPT
 
-Use the standalone Agent Skill in ChatGPT. It contains the same rules,
-references, attribution, and Python linter as the repository plugin.
+Authengentic is available as a formal portable ChatGPT plugin. It includes
+the same Agent Skill, canonical rules, references, attribution, and Python
+linter as the full local plugin, without unsupported local lifecycle hooks.
 
 ## Install
 
-Clone the repository and run the build from its root:
+Clone and build:
 
 ```bash
 git clone https://github.com/itsmistad/authengentic.git
 cd authengentic
-./scripts/build-desktop-skill.sh --chatgpt
+./scripts/build-chatgpt-plugin.sh
 ```
 
-In ChatGPT, open **Plugins > Skills > Add > Upload from your computer**.
-Upload `dist/authengentic-chatgpt-skill.zip`. Start a new conversation.
-Ask ChatGPT to rewrite a passage with authengentic, or name the skill for
-a writing task. Skill availability depends on your workspace settings.
+The build produces `dist/authengentic-chatgpt-plugin.zip` with a root portable
+`plugin.json` manifest and its bundled skill. Use that archive for the
+plugin submission or workspace distribution workflow where available.
+For local desktop use, register its generated marketplace:
+
+```bash
+codex plugin marketplace add "$PWD/dist/chatgpt-marketplace"
+```
+
+Select **Authengentic** from that marketplace in the desktop plugin
+interface (or install `authengentic-chatgpt@authengentic-chatgpt` with the
+CLI). The separate plugin ID avoids collisions with the hook-enabled
+Codex plugin. This does not publish it to the public directory.
+
+For an account or workspace that only permits skill upload, use
+`./scripts/build-desktop-skill.sh --chatgpt` and upload
+`dist/authengentic-chatgpt-skill.zip` in **Plugins > Skills > Add**.
+Start a new conversation and ask for a writing task with authengentic.
+Availability depends on your workspace settings.
 
 The skill contains `scripts/authengentic_lint.py` and `scripts/slop.tsv`.
 It uses Python 3 where the host permits code execution. If execution is
@@ -48,10 +64,10 @@ fiction or marketing copy.
 
 ## Limits
 
-The web skill does not install the local Codex hook scripts or a local
+The ChatGPT plugin does not install the local Codex hook scripts or a local
 stdio MCP server. It cannot enforce a file rewrite at Stop, inspect other
 conversations automatically, or maintain the local learning bucket.
-The upload is not a public plugin-directory submission. Use the Codex
+Building or installing the local plugin does not publish it to the public directory. Use the Codex
 plugin for local lifecycle hooks.
 
 See [Skills in ChatGPT](https://help.openai.com/en/articles/20001066-skills-in-chatgpt)

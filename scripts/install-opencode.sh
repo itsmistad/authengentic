@@ -1,25 +1,42 @@
 #!/usr/bin/env bash
-# Install the self-contained skill without editing the user's OpenCode config.
+# Install the native OpenCode plugin and discoverable skill without editing config.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 case "${1:-}" in
   --global|"") CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/opencode" ;;
   --project) CONFIG="$PWD/.opencode" ;;
-  *) echo "Usage: $0 [--global|--project]" >&2; exit 2 ;;
+  *) echo "Usage: $0 [--global|--project] [--v1|--v2]" >&2; exit 2 ;;
 esac
-TARGET="$CONFIG/skills/authengentic"
-if [ -e "$TARGET" ] || [ -L "$TARGET" ]; then
-  echo "Skill already exists at $TARGET. Back it up or remove it before reinstalling." >&2
-  exit 1
+MODE="${2:-}"
+if [ -n "$MODE" ] && [ "$MODE" != "--v1" ] && [ "$MODE" != "--v2" ]; then exit 2; fi
+if [ -z "$MODE" ] && command -v opencode >/dev/null 2>&1; then
+  VERSION="$(opencode --version 2>/dev/null || true)"
+  if [[ "$VERSION" =~ (^|[[:space:]]|v)1\. ]]; then MODE="--v1"; fi
 fi
-"$ROOT/scripts/build-desktop-skill.sh" --opencode
-mkdir -p "$CONFIG/skills"
-cp -R "$ROOT/dist/skill-stage/authengentic" "$TARGET"
-echo "Installed authengentic at $TARGET"
-echo "Start a new OpenCode session and ask it to load authengentic."
-echo "For always-on rules, add this file to the instructions array in opencode.json(c):"
-python3 - "$TARGET/references/core.md" <<'PYTHON'
-import json, sys
-from pathlib import Path
-print(json.dumps({"instructions": [str(Path(sys.argv[1]).resolve())]}, indent=2))
-PYTHON
+SKILL="$CONFIG/skills/authengentic"
+PLUGIN="$CONFIG/plugins/authengentic"
+LEGACY="$CONFIG/authengentic-plugin"
+SHIM="$CONFIG/plugins/authengentic.js"
+for target in "$SKILL" "$PLUGIN" "$LEGACY" "$SHIM"; do
+  if [ -e "$target" ] || [ -L "$target" ]; then
+    echo "Already exists at $target. Back it up or remove it before reinstalling." >&2
+    exit 1
+  fi
+done
+"$ROOT/scripts/build-opencode-plugin.sh"
+mkdir -p "$CONFIG/skills" "$CONFIG/plugins"
+if [ "$MODE" = "--v1" ]; then
+  cp -R "$ROOT/dist/authengentic-opencode" "$LEGACY"
+  cat > "$SHIM" <<'JS'
+import plugin from '../authengentic-plugin/index.js';
+export default async context => plugin.server(context);
+JS
+  echo "Installed legacy OpenCode plugin at $SHIM"
+else
+  cp -R "$ROOT/dist/authengentic-opencode" "$PLUGIN"
+  echo "Installed native OpenCode plugin at $PLUGIN"
+fi
+cp -R "$ROOT/dist/skill-stage/authengentic" "$SKILL"
+echo "Installed skill at $SKILL"
+echo "Restart OpenCode. Rule injection, post-write checks and learning are automatic."
+echo "Python 3.9+ is required for linting and learning. No config edits were made."

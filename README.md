@@ -46,33 +46,38 @@ The hooks need Node.js and Python 3. They inject the core register, lint
 `apply_patch` writes and matching doc-app tools, and run the one-pass Stop
 check. Arbitrary shell writes and hosted tools are not intercepted.
 
-**ChatGPT** (uploaded skill, optional custom instructions):
+**ChatGPT plugin** (portable plugin with bundled skill):
 
 ```bash
-./scripts/build-desktop-skill.sh --chatgpt
+./scripts/build-chatgpt-plugin.sh
+codex plugin marketplace add "$PWD/dist/chatgpt-marketplace"
 ```
 
-Upload `dist/authengentic-chatgpt-skill.zip` from **Plugins > Skills > Add**.
+Install Authengentic from the generated marketplace or use
+`dist/authengentic-chatgpt-plugin.zip` for workspace distribution.
+A standalone skill upload remains available as a fallback.
 See [ChatGPT setup](docs/chatgpt.md) for the always-on register and limits.
 
-**OpenCode** (standalone skill, optional always-on instructions):
+**OpenCode plugin** (automatic rules, post-write linting, and learning):
 
 ```bash
 ./scripts/install-opencode.sh --global
 ```
 
 Use `--project` from a project directory for a local installation instead.
-See [OpenCode setup](docs/opencode.md) for the instruction configuration.
+The installer detects OpenCode 1.x; use `--v1` or `--v2` to override. Restart OpenCode;
+no manual instruction entry is needed. See [OpenCode setup](docs/opencode.md).
 
 Then ask for any technical or professional writing, or say: *"rewrite this with authengentic"*.
 
-| Capability | Claude Code | Codex | ChatGPT skill | OpenCode skill |
+| Capability | Claude Code | Codex | ChatGPT plugin | OpenCode plugin |
 |---|---|---|---|---|
 | Full writing skill and references | Yes | Yes | Yes | Yes |
-| Core rules without naming the skill | Hook / output style | Trusted hook | Custom/project instructions | Configured instructions |
-| Python linter | Hook / manual | Hook / manual | Skill, if execution is available | Skill |
-| Automatic post-write and Stop check | Yes | Matched tools | No | No |
-| Automatic local learning | Yes | Matched hooks | No | No |
+| Core rules without naming the skill | Hook / output style | Trusted hook | Custom/project instructions | Context hook |
+| Python linter | Hook / manual | Hook / manual | Skill, if execution is available | Hook / manual |
+| Automatic post-write check | Yes | Matched tools | No | Native file tools |
+| Enforced one-pass Stop check | Yes | Matched tools | No | No (advisory) |
+| Automatic local learning | Yes | Matched hooks | No | Writes and assistant text |
 | Manual learning skill | Claude Code | Claude-specific workflow | No | No |
 
 **Claude Desktop.** The app has three tabs, and they load extensions differently:
@@ -81,7 +86,9 @@ Then ask for any technical or professional writing, or say: *"rewrite this with 
   with no port. Install it through **+ → Plugins → Add plugin**, then set
   `{"outputStyle": "authengentic:authengentic"}` in `~/.claude/settings.json`,
   because `/config` opens a pane here, not a picker.
-- **Chat and Cowork tabs.** These have no hooks and no output style. Upload the
+- **Cowork tab.** Install the existing Claude marketplace plugin where supported.
+  Lifecycle hooks are unverified in Cowork; use the standalone skill if needed.
+- **Chat tab.** It has no hooks or output style. Upload the
   skill as a zip (`./scripts/build-desktop-skill.sh`), paste the account profile
   block for an always-on register, and install the MCP linter bundle
   (`./scripts/build-mcpb.sh`) for a one-call check.
@@ -91,6 +98,11 @@ Full steps and the fidelity limits are in [docs/claude-desktop.md](docs/claude-d
 ## How the checks run
 
 The Claude Code and Codex plugins run two hooks against the linter (`src/hooks/lint_hook.py`). Both score changed prose against a baseline, never against zero. For a local file, the baseline is the version at git `HEAD`. A doc-app page or a new file starts from zero, so the session owns whatever text it writes. The `PostToolUse` matcher and the doc-app tool names live in [`hooks/hooks.json`](hooks/hooks.json), the Claude Code hook file. Codex uses [`hooks/codex.json`](hooks/codex.json), with the same linter and a Codex-specific response format.
+
+OpenCode uses the same baseline and linter through native context and
+post-write hooks. It gives advice in the tool result, and learns from
+completed assistant text; it does not enforce a Stop block. See
+[OpenCode setup](docs/opencode.md).
 
 A prose target is one of three things.
 

@@ -1,0 +1,11 @@
+{
+  "name": "authengentic-opencode",
+  "version": "1.4.0",
+  "description": "Native OpenCode writing rules, post-write checks, and adaptive learning.",
+  "type": "module",
+  "exports": { ".": "./index.js" },
+  "license": "MIT",
+  "repository": "https://github.com/itsmistad/authengentic.git",
+  "engines": { "node": ">=18" },
+  "files": ["index.js", "skills", "rules", "evals", "src", "LICENSE", "SOURCES.md", "README.md"]
+}

@@ -6,7 +6,7 @@ extensions differently, so authengentic reaches each one differently.
 | Tab | What it is | How authengentic loads | Enforcement you get |
 | --- | --- | --- | --- |
 | Code | Claude Code with a graphical shell | The full plugin: skill, hooks, output style, linter | Same as the Claude Code CLI |
-| Cowork | Dispatch and longer agentic runs | The skill, if you enable it for your account | Skill-level only. Hooks are unverified here |
+| Cowork | Dispatch and longer agentic runs | The existing marketplace plugin or uploaded skill | Skill-level only. Hooks are unverified here |
 | Chat | The plain Claude assistant | An uploaded skill, an MCP server, and always-on instructions | Skill plus a one-call linter. No automatic post-write check |
 
 ## Code tab
@@ -32,8 +32,8 @@ no port.
 Cowork loads skills, plugins, and connectors from the **Customize** area, which
 syncs through your claude.ai account. It does not read `~/.claude`.
 
-1. Upload the skill zip to your account. See [skill-install.md](desktop/skill-install.md).
-2. Turn the skill on in **Customize → Skills**.
+1. In **Customize → Plugins**, add or select the authengentic Claude marketplace plugin where your workspace permits it.
+2. If the marketplace is unavailable, upload the skill zip to your account and enable it in **Customize → Skills**. See [skill-install.md](desktop/skill-install.md).
 
 Whether a plugin's hooks run in Cowork is not documented. Test it in your own
 workspace. The skill covers Cowork on its own if the hooks do not run.
