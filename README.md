@@ -15,10 +15,17 @@ Scope is non-fiction: documentation, technical prose, and professional prose. It
 
 ## Install
 
+Clone this repository and run local build and install commands from its root.
+
+```bash
+git clone https://github.com/itsmistad/authengentic.git
+cd authengentic
+```
+
 **Claude Code plugin** (skill, session hook, output style):
 
 ```bash
-claude plugin marketplace add /Users/dj/Documents/Personal/Code/authengentic
+claude plugin marketplace add "$(pwd)"
 claude plugin install authengentic@authengentic
 ```
 
@@ -27,11 +34,51 @@ The plugin also ships an [output style](https://code.claude.com/docs/en/output-s
 **Codex plugin** (skill, session hook):
 
 ```bash
-codex plugin marketplace add /Users/dj/Documents/Personal/Code/authengentic
+codex plugin marketplace add itsmistad/authengentic
 codex plugin add authengentic@authengentic
 ```
 
+Start a new Codex session and review and trust the plugin hooks with `/hooks`.
+If an older revision is already installed, refresh the Git marketplace with
+`codex plugin marketplace upgrade authengentic`, then remove and reinstall
+the plugin to refresh its cache.
+The hooks need Node.js and Python 3. They inject the core register, lint
+`apply_patch` writes and matching doc-app tools, and run the one-pass Stop
+check. Arbitrary shell writes and hosted tools are not intercepted.
+
+**ChatGPT plugin** (portable plugin with bundled skill):
+
+```bash
+./scripts/build-chatgpt-plugin.sh
+codex plugin marketplace add "$PWD/dist/chatgpt-marketplace"
+```
+
+Install Authengentic from the generated marketplace or use
+`dist/authengentic-chatgpt-plugin.zip` for workspace distribution.
+A standalone skill upload remains available as a fallback.
+See [ChatGPT setup](docs/chatgpt.md) for the always-on register and limits.
+
+**OpenCode plugin** (automatic rules, post-write linting, and learning):
+
+```bash
+./scripts/install-opencode.sh --global
+```
+
+Use `--project` from a project directory for a local installation instead.
+The installer detects OpenCode 1.x; use `--v1` or `--v2` to override. Restart OpenCode;
+no manual instruction entry is needed. See [OpenCode setup](docs/opencode.md).
+
 Then ask for any technical or professional writing, or say: *"rewrite this with authengentic"*.
+
+| Capability | Claude Code | Codex | ChatGPT plugin | OpenCode plugin |
+|---|---|---|---|---|
+| Full writing skill and references | Yes | Yes | Yes | Yes |
+| Core rules without naming the skill | Hook / output style | Trusted hook | Custom/project instructions | Context hook |
+| Python linter | Hook / manual | Hook / manual | Skill, if execution is available | Hook / manual |
+| Automatic post-write check | Yes | Matched tools | No | Native file tools |
+| Enforced one-pass Stop check | Yes | Matched tools | No | No (advisory) |
+| Automatic local learning | Yes | Matched hooks | No | Writes and assistant text |
+| Manual learning skill | Claude Code | Claude-specific workflow | No | No |
 
 **Claude Desktop.** The app has three tabs, and they load extensions differently:
 
@@ -39,7 +86,9 @@ Then ask for any technical or professional writing, or say: *"rewrite this with 
   with no port. Install it through **+ → Plugins → Add plugin**, then set
   `{"outputStyle": "authengentic:authengentic"}` in `~/.claude/settings.json`,
   because `/config` opens a pane here, not a picker.
-- **Chat and Cowork tabs.** These have no hooks and no output style. Upload the
+- **Cowork tab.** Install the existing Claude marketplace plugin where supported.
+  Lifecycle hooks are unverified in Cowork; use the standalone skill if needed.
+- **Chat tab.** It has no hooks or output style. Upload the
   skill as a zip (`./scripts/build-desktop-skill.sh`), paste the account profile
   block for an always-on register, and install the MCP linter bundle
   (`./scripts/build-mcpb.sh`) for a one-call check.
@@ -48,7 +97,12 @@ Full steps and the fidelity limits are in [docs/claude-desktop.md](docs/claude-d
 
 ## How the checks run
 
-The Claude Code plugin runs two hooks against the linter (`src/hooks/lint_hook.py`). Both score changed prose against a baseline, never against zero. For a local file, the baseline is the version at git `HEAD`. A doc-app page or a new file starts from zero, so the session owns whatever text it writes. The `PostToolUse` matcher and the doc-app tool names live in [`hooks/hooks.json`](hooks/hooks.json), the single hook file that every host loads.
+The Claude Code and Codex plugins run two hooks against the linter (`src/hooks/lint_hook.py`). Both score changed prose against a baseline, never against zero. For a local file, the baseline is the version at git `HEAD`. A doc-app page or a new file starts from zero, so the session owns whatever text it writes. The `PostToolUse` matcher and the doc-app tool names live in [`hooks/hooks.json`](hooks/hooks.json), the Claude Code hook file. Codex uses [`hooks/codex.json`](hooks/codex.json), with the same linter and a Codex-specific response format.
+
+OpenCode uses the same baseline and linter through native context and
+post-write hooks. It gives advice in the tool result, and learns from
+completed assistant text; it does not enforce a Stop block. See
+[OpenCode setup](docs/opencode.md).
 
 A prose target is one of three things.
 
@@ -65,7 +119,9 @@ Code and configuration files are skipped. A rule source is skipped too, because 
 - The reply-register check scores `last_assistant_message` with the full linter. It never blocks. Claude Code already showed the reply and a `Stop` block cannot hide it, so the check prints one summary through a note, prefixed `🧠: `. The summary skips the sentence-length rules. It names each slop word, quotes the first two words of each trailing `if`/`when` clause, and maps each synonym rotation as `<first> -> <alt>, <alt>`. Prevention lives in the pre-send checklist in `rules/core.md`.
 - The file check re-scores every recorded target against its baseline. A target still over baseline blocks the stop once and returns a `reason` with `suppressOutput` set. That is one fix pass. If the next stop still shows the target over baseline, the check releases and reports the leftover through a note.
 
-One stop can carry the reply note and a file block together. The `decision` field is what makes a `Stop` hook enforce: it holds the turn open and feeds `reason` back to the model. Exit 2 on `PostToolUse` is advisory, because the write already landed.
+One stop can carry the reply note and a file block together. The `decision` field is what makes a `Stop` hook enforce: it holds the turn open and feeds `reason` back to the model. On Claude Code, exit 2 on `PostToolUse` is advisory. On Codex, the same
+warning is returned as `additionalContext`. In both cases the write already
+landed.
 
 Notion support ships unverified. The Notion MCP was absent from the build machine, so its tool names come from the Notion MCP docs. Test it against a live workspace first.
 
@@ -81,7 +137,7 @@ After a hook prints a non-zero violation summary, it folds the counts into a pro
 
 `digest.md` never adds or removes a rule. It re-ranks your attention over the frozen core, so it carries no false-positive risk.
 
-The `/authengentic-learn` skill finds words and phrases the regex missed. It reads your recent replies, asks a Haiku subagent for terms that break the rules, and writes them to `candidates.jsonl` in the same bucket. A term seen a second time moves to `learned.json`. The linter and the hook read `learned.json` and flag its terms like the built-in lists. Run it by name, with an argument for how many recent replies to scan (default 5) or `all`.
+The Claude Code `/authengentic-learn` skill finds words and phrases the regex missed. It reads your recent replies, asks a Haiku subagent for terms that break the rules, and writes them to `candidates.jsonl` in the same bucket. A term seen a second time moves to `learned.json`. The linter and the hook read `learned.json` and flag its terms like the built-in lists. Run it by name, with an argument for how many recent replies to scan (default 5) or `all`.
 
 ## What's different from SimpleEnglish
 

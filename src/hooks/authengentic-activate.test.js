@@ -134,3 +134,17 @@ test('MAX_CHARS stays under the Claude Code 10,000-character hook cap', () => {
 test('FALLBACK_CONTEXT never mentions banning contractions (contradiction 1)', () => {
   assert.doesNotMatch(FALLBACK_CONTEXT.toLowerCase(), /no contractions|ban contractions/);
 });
+
+test('Codex SessionStart emits additionalContext JSON, Claude still emits text', () => {
+  const { spawnSync } = require('node:child_process');
+  const script = path.join(__dirname, 'authengentic-activate.js');
+  const env = { ...process.env, AUTHENGENTIC_CONFIG_DIR: os.tmpdir() + '/authengentic-test-missing' };
+  const codex = spawnSync(process.execPath, [script, '--codex'], { encoding: 'utf8', env });
+  assert.equal(codex.status, 0, codex.stderr);
+  const hook = JSON.parse(codex.stdout).hookSpecificOutput;
+  assert.equal(hook.hookEventName, 'SessionStart');
+  assert.match(hook.additionalContext, /AUTHENGENTIC SKILL ACTIVE/);
+  const claude = spawnSync(process.execPath, [script], { encoding: 'utf8', env });
+  assert.equal(claude.status, 0, claude.stderr);
+  assert.equal(claude.stdout, hook.additionalContext);
+});
